@@ -1,7 +1,9 @@
-﻿using LtAmpDotNet.Lib;
+﻿
+using LtAmpDotNet.Lib;
 using LtAmpDotNet.Lib.Events;
 using LtAmpDotNet.Lib.Model.Preset;
 using System.CommandLine;
+using System.Text;
 
 namespace LtAmpDotNet.Cli.Commands
 {
@@ -20,6 +22,10 @@ namespace LtAmpDotNet.Cli.Commands
             Option<string> filenameOption = new("--file", "Filename to parse");
             filenameOption.LegalFileNamesOnly();
 
+            Option<bool> displayValuesOption = new(
+                "--display-values",
+                "Display Fender names and parameter values");
+
             Command presetListCommand = new("list", "List presets");
             presetListCommand.AddOption(optionAll);
             presetListCommand.SetHandler(PresetList, optionAll);
@@ -28,8 +34,30 @@ namespace LtAmpDotNet.Cli.Commands
             Command presetGetCommand = new("get", "Get preset");
             presetGetCommand.AddArgument(presetIndexArgument);
             presetGetCommand.AddOption(filenameOption);
-            presetGetCommand.SetHandler(PresetGet, presetIndexArgument, filenameOption);
+            presetGetCommand.AddOption(displayValuesOption);
+            presetGetCommand.SetHandler(
+                PresetGet,
+                presetIndexArgument,
+                filenameOption,
+                displayValuesOption);
             AddCommand(presetGetCommand);
+
+            Option<string> exportFilenameOption = new(
+                "--file",
+                "Output filename");
+            exportFilenameOption.LegalFileNamesOnly();
+
+            Command presetExportAllCommand = new(
+                "export-all",
+                "Export all presets into one file");
+
+            presetExportAllCommand.AddOption(exportFilenameOption);
+            presetExportAllCommand.AddOption(displayValuesOption);
+            presetExportAllCommand.SetHandler(
+                PresetExportAll,
+                displayValuesOption,
+                exportFilenameOption);
+            AddCommand(presetExportAllCommand);
 
             Command presetSetCommand = new("set", "Set preset");
             presetSetCommand.AddArgument(presetIndexArgument);
@@ -60,15 +88,30 @@ namespace LtAmpDotNet.Cli.Commands
             AddCommand(presetClearCommand);
         }
 
-        internal async Task PresetGet(int presetBankIndex, string? filename = null)
+        internal async Task PresetGet(
+            int presetBankIndex,
+            string? filename = null,
+            bool displayValues = false)
         {
             await OpenAmp();
+
             if (Amp != null)
             {
-                string outputData = "";
-                Lib.Models.Protobuf.PresetJSONMessage result = await Amp.GetPresetAsync(presetBankIndex);
-                FenderMessageEventArgs? eventArgs = LtAmplifier.WaitForEvent<FenderMessageEventArgs>(() => Amp.GetPreset(presetBankIndex), handler => Amp.PresetJSONMessageReceived += handler, 5);
-                outputData = Preset.FromString(result.Data)!.ToString();
+                Lib.Models.Protobuf.PresetJSONMessage result =
+                    await Amp.GetPresetAsync(presetBankIndex);
+
+                FenderMessageEventArgs? eventArgs =
+                    LtAmplifier.WaitForEvent<FenderMessageEventArgs>(
+                        () => Amp.GetPreset(presetBankIndex),
+                        handler => Amp.PresetJSONMessageReceived += handler,
+                        5);
+
+                Preset preset = Preset.FromString(result.Data)!;
+
+                string outputData = displayValues
+                    ? PresetDisplayFormatter.Format(preset)
+                    : preset.ToString();
+
                 if (filename == null)
                 {
                     Console.WriteLine(outputData);
@@ -76,7 +119,56 @@ namespace LtAmpDotNet.Cli.Commands
                 else
                 {
                     File.WriteAllText(filename, outputData);
+                    Console.WriteLine($"Preset exported to {filename}");
                 }
+            }
+        }
+
+        internal async Task PresetExportAll(
+            bool displayValues = false,
+            string? filename = null)
+        {
+            await OpenAmp();
+
+            if (Amp == null)
+            {
+                return;
+            }
+
+            StringBuilder output = new();
+
+            for (int i = 1; i <= LtAmplifier.NUM_OF_PRESETS; i++)
+            {
+                Console.WriteLine(
+                    $"Reading preset {i}/{LtAmplifier.NUM_OF_PRESETS}...");
+
+                Lib.Models.Protobuf.PresetJSONMessage result =
+                    await Amp.GetPresetAsync(i);
+
+                Preset preset = Preset.FromString(result.Data)!;
+
+                string presetData = displayValues
+                    ? PresetDisplayFormatter.Format(preset)
+                    : preset.ToString();
+
+                output.AppendLine("========================================");
+                output.AppendLine($"PRESET {i}");
+                output.AppendLine("========================================");
+                output.AppendLine();
+                output.AppendLine(presetData);
+                output.AppendLine();
+            }
+
+            if (filename == null)
+            {
+                Console.WriteLine(output.ToString());
+            }
+            else
+            {
+                File.WriteAllText(filename, output.ToString());
+
+                Console.WriteLine(
+                    $"All {LtAmplifier.NUM_OF_PRESETS} presets exported to {filename}");
             }
         }
 
@@ -95,7 +187,8 @@ namespace LtAmpDotNet.Cli.Commands
                         await OpenAmp();
                         if (Amp != null)
                         {
-                            Lib.Models.Protobuf.PresetSavedStatus result = await Amp.SavePresetAsAsync(presetBankIndex, preset);
+                            Lib.Models.Protobuf.PresetSavedStatus result =
+                                await Amp.SavePresetAsAsync(presetBankIndex, preset);
                             Console.WriteLine($"{result.Slot}: {result.Name}");
                         }
                     }
@@ -116,7 +209,8 @@ namespace LtAmpDotNet.Cli.Commands
             await OpenAmp();
             if (Amp != null)
             {
-                Lib.Models.Protobuf.PresetSavedStatus result = await Amp.RenamePresetAtAsync(presetBankIndex, newName);
+                Lib.Models.Protobuf.PresetSavedStatus result =
+                    await Amp.RenamePresetAtAsync(presetBankIndex, newName);
                 Console.WriteLine($"{result.Slot}: {result.Name}");
             }
         }
@@ -126,7 +220,8 @@ namespace LtAmpDotNet.Cli.Commands
             await OpenAmp();
             if (Amp != null)
             {
-                Lib.Models.Protobuf.SwapPresetStatus result = await Amp.SwapPresetAsync(presetBankIndexA, presetBankIndexB);
+                Lib.Models.Protobuf.SwapPresetStatus result =
+                    await Amp.SwapPresetAsync(presetBankIndexA, presetBankIndexB);
                 Console.WriteLine($"{result.IndexA}: {result.IndexB}");
             }
         }
@@ -136,7 +231,8 @@ namespace LtAmpDotNet.Cli.Commands
             await OpenAmp();
             if (Amp != null)
             {
-                Lib.Models.Protobuf.ShiftPresetStatus result = await Amp.ShiftPresetAsync(presetBankIndexA, presetBankIndexB);
+                Lib.Models.Protobuf.ShiftPresetStatus result =
+                    await Amp.ShiftPresetAsync(presetBankIndexA, presetBankIndexB);
                 Console.WriteLine($"{result.IndexToShiftFrom}: {result.IndexToShiftTo}");
             }
         }
@@ -146,7 +242,8 @@ namespace LtAmpDotNet.Cli.Commands
             await OpenAmp();
             if (Amp != null)
             {
-                Lib.Models.Protobuf.ClearPresetStatus result = await Amp.ClearPresetAsync(presetBankIndex);
+                Lib.Models.Protobuf.ClearPresetStatus result =
+                    await Amp.ClearPresetAsync(presetBankIndex);
                 Console.WriteLine($"{result.SlotIndex}");
             }
         }
@@ -155,10 +252,14 @@ namespace LtAmpDotNet.Cli.Commands
         {
             await OpenAmp();
             string output = "";
+
             for (int i = 1; i <= LtAmplifier.NUM_OF_PRESETS; i++)
             {
-                Preset preset = Preset.FromString((await Amp!.GetPresetAsync(i)).Data)!;
+                Preset preset = Preset.FromString(
+                    (await Amp!.GetPresetAsync(i)).Data)!;
+
                 output += $"{i}: {preset.Info.DisplayNameRaw}";
+
                 if (showAll)
                 {
                     output += $", {preset.AudioGraph.Nodes.SingleOrDefault(x => x.NodeId == NodeIdType.amp)!.Definition.DisplayName,-16}";
@@ -167,8 +268,10 @@ namespace LtAmpDotNet.Cli.Commands
                     output += $", {preset.AudioGraph.Nodes.SingleOrDefault(x => x.NodeId == NodeIdType.delay)!.Definition.DisplayName,-16}";
                     output += $", {preset.AudioGraph.Nodes.SingleOrDefault(x => x.NodeId == NodeIdType.reverb)!.Definition.DisplayName,-16}";
                 }
+
                 output += "\n";
             }
+
             Console.WriteLine(output);
         }
     }
