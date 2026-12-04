@@ -1,0 +1,159 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#111318">
+    <title>Mustang LT Preset Exporter</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="app.js" defer></script>
+</head>
+<body>
+    <main class="container">
+        <header>
+            <p class="eyebrow">FENDER MUSTANG LT SERIES</p>
+            <h1>Mustang LT<br>Preset Exporter</h1>
+            <p class="subtitle">Back up your amplifier presets directly from your browser.</p>
+        </header>
+
+        <section class="panel">
+            <div class="connection-panel">
+                <div class="device">
+                    <div class="device-icon">🎸</div>
+                    <div>
+                        <strong>Fender Mustang LT25</strong>
+                        <p id="connection-status">Not connected</p>
+                    </div>
+                </div>
+                <div class="status-wrap">
+                    <span id="status-indicator" class="indicator"></span>
+                </div>
+            </div>
+
+            <div class="connection-actions">
+                <button id="connect-button">Connect amplifier</button>
+                <button id="disconnect-button" class="secondary" disabled>Disconnect</button>
+            </div>
+        </section>
+
+        <nav class="tabs" aria-label="Main navigation">
+            <button
+                class="tab-button active"
+                id="export-tab-button"
+                data-tab="export"
+                aria-selected="true">
+                Export
+            </button>
+            <button
+                class="tab-button"
+                id="debug-tab-button"
+                data-tab="debug"
+                aria-selected="false">
+                Debug
+            </button>
+        </nav>
+
+        <section class="tab-panel" id="export-tab">
+            <div class="panel">
+                <h2>Export presets</h2>
+                <p class="description">
+                    Choose which presets you want to save from your Mustang LT25.
+                </p>
+
+                <label class="field-label" for="export-mode">Presets to export</label>
+                <select id="export-mode">
+                    <option value="all">All presets (1–60)</option>
+                    <option value="single">One preset</option>
+                    <option value="range">Preset range</option>
+                </select>
+
+                <div class="selection-fields" id="single-fields" hidden>
+                    <label class="field-label" for="single-preset">Preset number</label>
+                    <input
+                        id="single-preset"
+                        type="number"
+                        min="1"
+                        max="60"
+                        step="1"
+                        value="1">
+                    <p class="selection-help">Choose a preset between 1 and 60.</p>
+                </div>
+
+                <div class="selection-fields" id="range-fields" hidden>
+                    <div class="number-fields">
+                        <div>
+                            <label class="field-label" for="range-start">First preset</label>
+                            <input
+                                id="range-start"
+                                type="number"
+                                min="1"
+                                max="60"
+                                step="1"
+                                value="1">
+                        </div>
+                        <div>
+                            <label class="field-label" for="range-end">Last preset</label>
+                            <input
+                                id="range-end"
+                                type="number"
+                                min="1"
+                                max="60"
+                                step="1"
+                                value="5">
+                        </div>
+                    </div>
+                    <p class="selection-help">
+                        Choose a range between 1 and 60, including both ends.
+                    </p>
+                </div>
+
+                <button id="export-button" class="export-action" disabled>
+                    Export presets
+                </button>
+
+                <div class="progress-area" id="progress-area" hidden>
+                    <div class="progress-heading">
+                        <span id="progress-label">Exporting presets...</span>
+                        <span id="progress-count">0/0</span>
+                    </div>
+
+                    <progress id="export-progress" max="60" value="0"></progress>
+
+                    <p id="export-status">Waiting to start.</p>
+                </div>
+            </div>
+        </section>
+
+        <section class="tab-panel" id="debug-tab" hidden>
+            <div class="panel">
+                <h2>Preset test</h2>
+                <p class="description">
+                    Read preset 1 directly from the amplifier and inspect its formatted data.
+                </p>
+                <button id="test-button" disabled>Read Preset 1</button>
+                <pre id="preset-result">No preset received yet.</pre>
+            </div>
+
+            <div class="panel">
+                <h2>Connection information</h2>
+                <pre id="device-info">No device connected.</pre>
+            </div>
+
+            <div class="panel">
+                <h2>Activity log</h2>
+                <p class="description">
+                    Technical messages and USB communication details.
+                </p>
+                <div id="log" class="log">
+                    <p>Waiting for amplifier connection...</p>
+                </div>
+            </div>
+        </section>
+
+        <footer>
+            Unofficial community project · Not affiliated with Fender
+        </footer>
+    </main>
+</body>
+</html>
